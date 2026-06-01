@@ -1,0 +1,43 @@
+version: "3.9"
+
+services:
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: clinical_sqlserver
+    environment:
+      SA_PASSWORD: "ClinDev@2024!"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'ClinDev@2024!' -Q 'SELECT 1' -No 2>/dev/null || exit 1"]
+      interval: 10s
+      retries: 10
+      start_period: 30s
+      timeout: 5s
+
+  api:
+    build:
+      context: ./backend/ClinicalDeviceManagement.Api
+      dockerfile: Dockerfile
+    container_name: clinical_api
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=ClinicalDeviceDb;User Id=sa;Password=ClinDev@2024!;TrustServerCertificate=True;"
+      Jwt__Key: "ClinicalDeviceManagement_SuperSecretKey_32chars!"
+      Jwt__Issuer: "ClinicalDeviceApi"
+      Jwt__Audience: "ClinicalDeviceClients"
+      Jwt__ExpiryHours: "8"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  sqlserver_data:
